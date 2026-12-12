@@ -2,7 +2,7 @@
 
 **Backend Engineer · Security & Applied AI**
 
-Final-year B.Tech CSE student at RGUKT Nuzvid (graduating May 2027, CGPA 8.53). I build backend systems where **correctness, auditability and observability** are part of the architecture: payment processing, tamper-evident audit infrastructure, JVM runtime security, and retrieval-augmented AI systems.
+Final-year B.Tech CSE student at RGUKT Nuzvid (graduating May 2027, CGPA 8.53). I build backend systems where **correctness, auditability and observability** are part of the architecture: payment processing, tamper-evident audit infrastructure, and retrieval-augmented AI systems.
 
 Currently focused on backend engineering, distributed systems, database concurrency, JVM internals, and security-oriented software. Interested in building reliable systems that remain correct under concurrency, failure, and scale.
 
@@ -10,12 +10,26 @@ Currently focused on backend engineering, distributed systems, database concurre
 
 ---
 
-## 🌍 Open Source — NASA Planetary Data System
+## 🌍 Open Source
+
+### ✅ Merged: NASA Planetary Data System
 
 Merged contributions to [NASA-PDS/validate](https://github.com/NASA-PDS/validate), the Java tool NASA uses to validate PDS4 planetary-science data labels and products.
 
 - **[#1683](https://github.com/NASA-PDS/validate/pull/1683) — Fixed a concurrency bug in the `ValidationTarget` cache** ([issue #1621](https://github.com/NASA-PDS/validate/issues/1621)). The cache was a `public static HashMap` with an unsynchronized check-then-act sequence, so two threads could race and overwrite each other. I made it private, replaced the check-then-act with `ConcurrentHashMap.computeIfAbsent`, and added regression tests for instance reuse and concurrent access. Shipped in [validate v5.0.0](https://github.com/NASA-PDS/validate/releases/tag/v5.0.0). Maintainer review of this PR also surfaced a separate, older cache-key bug, tracked in [#1684](https://github.com/NASA-PDS/validate/issues/1684).
 - **[#1710](https://github.com/NASA-PDS/validate/pull/1710) — Removed an unused mutable-list getter**, shrinking the class's mutable surface.
+
+### 🔄 Open: submitted, awaiting maintainer review (not yet merged)
+
+| PR | Project | What it fixes | Status |
+|---|---|---|---|
+| [**#1733**](https://github.com/NASA-PDS/validate/pull/1733) | NASA-PDS/validate | Thread safety in `AggregateManager` ([issue #1620](https://github.com/NASA-PDS/validate/issues/1620)) | Open; CI and quality gate passing, review requested |
+| [**#45**](https://github.com/atlassian/openapi-request-validator/pull/45) | Atlassian openapi-request-validator | OpenAPI 3.1 exploded array parameter validation ([issue #40](https://github.com/atlassian/openapi-request-validator/issues/40)) | Open; CLA signed, awaiting review |
+| [**#26673**](https://github.com/Graylog2/graylog2-server/pull/26673) | Graylog2 graylog2-server | `NodeMetricPeriodical` ignoring `disable_native_system_stats_collector` ([issue #26611](https://github.com/Graylog2/graylog2-server/issues/26611)) | Open; triaged by maintainers |
+
+- **[NASA-PDS/validate #1733](https://github.com/NASA-PDS/validate/pull/1733) — Thread safety in `AggregateManager`.** The class held static mutable state and leaked `ArrayList` return types. I added a shared lock around modifications to the static ignore list, made `getIgnoreList()` return an unmodifiable snapshot so callers can't mutate it or iterate it unsafely during concurrent changes, declared `m_location` and `m_latestBundle` as `volatile` for cross-thread visibility, switched return types to the `List<Target>` interface (updating `Crawler` and `LocationValidator`), and added defensive copying in `Crawler`.
+- **[Atlassian openapi-request-validator #45](https://github.com/atlassian/openapi-request-validator/pull/45) — OpenAPI 3.1 array parameters.** In 3.1, array schemas can arrive as generic `Schema` objects with their type stored in `getTypes()` instead of as `ArraySchema` instances, so array-specific validation was silently skipped for exploded query parameters. I added array detection that works for both 3.0 and 3.1 and added regression tests covering exploded query arrays, item validation and `maxItems` (9 new tests passing alongside 41 existing array tests). A related follow-up issue about whole-array keywords ([#48](https://github.com/atlassian/openapi-request-validator/issues/48)) was opened from this work.
+- **[Graylog #26673](https://github.com/Graylog2/graylog2-server/pull/26673) — Honor `disable_native_system_stats_collector`.** `SystemStatsModule` respected the flag, but `NodeMetricPeriodical` still created and updated `CpuLoadGauge`, adding an extra OSHI consumer even when native stats collection was disabled. With the flag on, the gauge is now neither created nor registered, and `update()` is skipped.
 
 ---
 
@@ -28,7 +42,6 @@ Merged contributions to [NASA-PDS/validate](https://github.com/NASA-PDS/validate
 | [**Research Retrieval Engine**](#3--research-retrieval--reasoning-engine) | Hybrid RAG + scholarly discovery | Spring Boot, React, FastAPI, FAISS | BM25 + dense + RRF + cross-encoder reranking |
 | [**ARP-GraphSAGE**](#4--adaptive-risk-aware-graphsage) | Illicit Bitcoin wallet detection with GNNs | PyTorch Geometric | 99.70 F1 vs 82.34 for GraphSAGE baseline (Elliptic++) |
 | [**AI Log Investigation**](#5--ai-based-log-investigation) | ML triage of Windows security logs | scikit-learn, SHAP, Gradio | Anomaly detection + explainable risk scoring |
-| [**JRSA**](#6--jrsa--java-runtime-security-agent) | In-JVM runtime security agent | Java, ByteBuddy | ~102 events/s, ~9.7% startup overhead |
 
 ---
 
@@ -145,33 +158,13 @@ An ML pipeline that helps SOC analysts triage Windows security logs, from ingest
 
 ---
 
-### 6. ⚙️ JRSA — Java Runtime Security Agent
-
-**Java 17 · Java Instrumentation API · ByteBuddy · Spring Boot · PostgreSQL**
-
-An in-process agent (`-javaagent`) that watches security-sensitive behavior inside a running JVM, with no changes to the application's source code.
-
-- ByteBuddy interceptors for **process execution** (`Runtime.exec`, `ProcessBuilder`) and **reflection abuse**.
-- Rule engine with regex/command pattern matching, frequency analysis and 0–100 **risk scoring** (for example, encoded PowerShell scores high).
-- Streams structured security events to **SMTAP**, so runtime telemetry lands in the tamper-evident audit store.
-- **Benchmarks (Windows 10):** ~102 events/s, ~32.6 ms average event-processing latency, ~9.7% startup overhead, ~23.5 MB extra memory.
-
-**[Repository](https://github.com/ravimnm/java-runtime-security-agent)**
-
-<details>
-<summary>Architecture</summary>
-<p align="center"><img src="./assets/jrsa-architecture.jpg" alt="JRSA architecture" width="520"></p>
-</details>
-
----
-
 ## 🛠️ Technical Skills
 
-**Backend & Systems:** Java · Spring Boot · Spring Security · REST APIs · JPA/Hibernate · Microservices · JVM Instrumentation · ByteBuddy
+**Backend & Systems:** Java · Spring Boot · Spring Security · REST APIs · JPA/Hibernate · Microservices · Concurrency & Thread Safety
 
 **Databases & Infrastructure:** PostgreSQL · MongoDB · Redis · Docker · GitHub Actions · Linux · Maven
 
-**Security & Observability:** JWT · RBAC · Audit Logging · Runtime Monitoring · Threat Detection · ELK Stack · Security Telemetry
+**Security & Observability:** JWT · RBAC · Audit Logging · Threat Detection · ELK Stack · Security Telemetry
 
 **Machine Learning:** Python · scikit-learn · PyTorch · PyTorch Geometric · GraphSAGE · Random Forest · Isolation Forest · SHAP · LIME · GNNExplainer
 
@@ -200,4 +193,3 @@ Strongest areas: Dynamic Programming, Backtracking, Hash Tables, Trees, Arrays, 
 ---
 
 > **Engineering principle:** security, correctness, auditability and observability belong in the architecture, not in an afterthought.
-
