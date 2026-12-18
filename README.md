@@ -18,6 +18,8 @@ Merged contributions to [NASA-PDS/validate](https://github.com/NASA-PDS/validate
 
 - **[#1683](https://github.com/NASA-PDS/validate/pull/1683) — Fixed a concurrency bug in the `ValidationTarget` cache** ([issue #1621](https://github.com/NASA-PDS/validate/issues/1621)). The cache was a `public static HashMap` with an unsynchronized check-then-act sequence, so two threads could race and overwrite each other. I made it private, replaced the check-then-act with `ConcurrentHashMap.computeIfAbsent`, and added regression tests for instance reuse and concurrent access. Shipped in [validate v5.0.0](https://github.com/NASA-PDS/validate/releases/tag/v5.0.0). Maintainer review of this PR also surfaced a separate, older cache-key bug, tracked in [#1684](https://github.com/NASA-PDS/validate/issues/1684).
 - **[#1710](https://github.com/NASA-PDS/validate/pull/1710) — Removed an unused mutable-list getter**, shrinking the class's mutable surface.
+- **[#26673](https://github.com/Graylog2/graylog2-server/pull/26673) — Fixed native system statistics configuration handling.** Fixed an issue where `NodeMetricPeriodical` continued creating and updating `CpuLoadGauge` even when `disable_native_system_stats_collector` was enabled. Updated the initialization logic to prevent unnecessary gauge creation and registration, and added unit tests covering both enabled and disabled configurations.
+
 
 ### 🔄 Open: submitted, awaiting maintainer review (not yet merged)
 
@@ -25,11 +27,9 @@ Merged contributions to [NASA-PDS/validate](https://github.com/NASA-PDS/validate
 |---|---|---|---|
 | [**#1733**](https://github.com/NASA-PDS/validate/pull/1733) | NASA-PDS/validate | Thread safety in `AggregateManager` ([issue #1620](https://github.com/NASA-PDS/validate/issues/1620)) | Open; CI and quality gate passing, review requested |
 | [**#45**](https://github.com/atlassian/openapi-request-validator/pull/45) | Atlassian openapi-request-validator | OpenAPI 3.1 exploded array parameter validation ([issue #40](https://github.com/atlassian/openapi-request-validator/issues/40)) | Open; CLA signed, awaiting review |
-| [**#26673**](https://github.com/Graylog2/graylog2-server/pull/26673) | Graylog2 graylog2-server | `NodeMetricPeriodical` ignoring `disable_native_system_stats_collector` ([issue #26611](https://github.com/Graylog2/graylog2-server/issues/26611)) | Open; triaged by maintainers |
 
 - **[NASA-PDS/validate #1733](https://github.com/NASA-PDS/validate/pull/1733) — Thread safety in `AggregateManager`.** The class held static mutable state and leaked `ArrayList` return types. I added a shared lock around modifications to the static ignore list, made `getIgnoreList()` return an unmodifiable snapshot so callers can't mutate it or iterate it unsafely during concurrent changes, declared `m_location` and `m_latestBundle` as `volatile` for cross-thread visibility, switched return types to the `List<Target>` interface (updating `Crawler` and `LocationValidator`), and added defensive copying in `Crawler`.
 - **[Atlassian openapi-request-validator #45](https://github.com/atlassian/openapi-request-validator/pull/45) — OpenAPI 3.1 array parameters.** In 3.1, array schemas can arrive as generic `Schema` objects with their type stored in `getTypes()` instead of as `ArraySchema` instances, so array-specific validation was silently skipped for exploded query parameters. I added array detection that works for both 3.0 and 3.1 and added regression tests covering exploded query arrays, item validation and `maxItems` (9 new tests passing alongside 41 existing array tests). A related follow-up issue about whole-array keywords ([#48](https://github.com/atlassian/openapi-request-validator/issues/48)) was opened from this work.
-- **[Graylog #26673](https://github.com/Graylog2/graylog2-server/pull/26673) — Honor `disable_native_system_stats_collector`.** `SystemStatsModule` respected the flag, but `NodeMetricPeriodical` still created and updated `CpuLoadGauge`, adding an extra OSHI consumer even when native stats collection was disabled. With the flag on, the gauge is now neither created nor registered, and `update()` is skipped.
 
 ---
 
@@ -39,7 +39,7 @@ Merged contributions to [NASA-PDS/validate](https://github.com/NASA-PDS/validate
 |---|---|---|---|
 | [**FinCore**](#1--fincore--secure-payment-processing-platform) | Payment backend with wallets, ledger and Razorpay funding | Java 21, Spring Boot 4, PostgreSQL | 50,682 requests at up to 1,000 VUs, 0 failures (local) |
 | [**SMTAP**](#2--smtap--secure-multi-tenant-audit-platform) | Multi-tenant audit platform with tamper-evident logs | Spring Boot, Angular, PostgreSQL | SHA-256 hash chain, 0.05 ms indexed audit query |
-| [**Research Retrieval Engine**](#3--research-retrieval--reasoning-engine) | Hybrid RAG + scholarly discovery | Spring Boot, React, FastAPI, FAISS | BM25 + dense + RRF + cross-encoder reranking |
+| [**ResearchPilot**](#3--researchpilot--agentic-research-intelligence-platform) | Agentic research intelligence platform | Python, LangGraph, FastAPI, Spring Boot, React, FAISS | 50 research tasks benchmarked; 90%+ completion, 95%+ tool reliability |
 | [**ARP-GraphSAGE**](#4--adaptive-risk-aware-graphsage) | Illicit Bitcoin wallet detection with GNNs | PyTorch Geometric | 99.70 F1 vs 82.34 for GraphSAGE baseline (Elliptic++) |
 | [**AI Log Investigation**](#5--ai-based-log-investigation) | ML triage of Windows security logs | scikit-learn, SHAP, Gradio | Anomaly detection + explainable risk scoring |
 
@@ -89,20 +89,21 @@ A microservices audit and compliance platform (auth, audit, security and agent s
 </details>
 
 ---
+### 3. 🔬 ResearchPilot — Agentic Research Intelligence Platform
 
-### 3. 📚 Research Retrieval & Reasoning Engine
+**Python · LangGraph · LangChain · FastAPI · Java · Spring Boot · React · FAISS · BM25 · RRF · Cross-Encoder · Groq**
 
-**Java 21 · Spring Boot 4 · React · Python · FastAPI · FAISS · BM25 · Cross-Encoder · Groq · PostgreSQL**
+An agentic research intelligence platform designed to automate scholarly investigations through autonomous research planning, dynamic tool selection, hybrid retrieval, evidence analysis, and citation-grounded synthesis.
 
-Upload research papers, ask grounded questions, and discover related work from scholarly sources.
+- **Agentic orchestration:** Stateful LangGraph workflows for research planning, question decomposition, dynamic tool selection, conditional execution, and bounded reflection.
+- **Hybrid retrieval:** Combines dense vector search using FAISS, BM25, Reciprocal Rank Fusion, and cross-encoder reranking.
+- **Multi-source discovery:** Integrates OpenAlex, arXiv, and Semantic Scholar for scholarly publication discovery and aggregation.
+- **Evidence intelligence:** Extracts research methodologies, datasets, experimental findings, limitations, and contributions with claim-to-source attribution.
+- **Research memory:** Maintains persistent research context, execution history, and workflow checkpoints for continuity across investigations.
+- **Agent observability:** Tracks execution steps, tool-call reliability, retrieval effectiveness, latency, and token consumption.
+- **Initial benchmark (50 research tasks):** 90%+ research task completion, 95%+ tool-call reliability, 85%+ citation correctness, and 80%+ Recall@10.
 
-- Three-tier design: React frontend → Spring Boot API → Python FastAPI AI engine.
-- **Hybrid retrieval:** FAISS dense search (`BAAI/bge-small-en-v1.5`) plus BM25, fused with Reciprocal Rank Fusion, then **cross-encoder reranking**.
-- Token-aware PDF chunking (400 tokens, 80 overlap) and **provenance-aware answers** that return chunk ID, page, fusion and rerank scores with every response.
-- **Research discovery:** an LLM generates search queries from an uploaded paper, pulls candidates from OpenAlex and arXiv, deduplicates, reranks, and explains how each result relates to the source paper.
-- Evaluated with Recall@5, MRR and NDCG@5 (all 1.00 on a small hand-annotated set, which I treat as a sanity check, not a benchmark).
-
-**[Repository](https://github.com/ravimnm/research-paper-retrieval-reasoning-engine)**
+**[Repository](https://github.com/ravimnm/research-pilot)**
 
 <details>
 <summary>Architecture</summary>
